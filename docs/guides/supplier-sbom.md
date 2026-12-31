@@ -142,6 +142,22 @@ This section is for suppliers to SK Telecom. If you supply software to SK Teleco
 2. Open **Conformance check** in the result. If it fails, fix what the failed rows name and scan again ([Reading the conformance check report](#reading-the-conformance-check-report)).
 3. When it passes, submit only `{Project}_{Version}_bom.json` from the output folder. The other files are for your own review.
 
+### What if the SBOM author and the product supplier differ?
+
+If a testing lab generates the SBOM on behalf of a software supplier, use `--sbom-author` for the lab and `--supplier` for the supplier. Run this command from the repository root to scan the example app’s lockfile. The names and contact details are examples.
+
+```bash
+./scripts/bomlens.sh --project NodeExample --version 1.0.0 \
+  --target ./examples/nodejs --detection static \
+  --sbom-author "Example Testing Lab <sbom@example.org>" \
+  --supplier "Example Software <https://example.com>" \
+  --conformance-profile skt-submission --generate-only
+```
+
+Open `NodeExample_1.0.0/NodeExample_1.0.0_bom.json`. The lab appears in `metadata.authors` and the supplier in `metadata.component.supplier`. Neither option sets the supplier or producer of individual dependencies.
+
+When you run `--analyze` on an SBOM you received, these options leave existing values and missing fields untouched. Ask the author to supply any missing information. See the [CLI options](../reference/cli.md#options-reference).
+
 ### What to submit
 
 Submit the one SBOM file. Do not submit the whole output folder, and do not zip it: the other files in the folder are reports, not SBOMs, and several of them are also JSON.

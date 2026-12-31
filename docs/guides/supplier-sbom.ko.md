@@ -142,6 +142,22 @@ Yocto SPDX 문서와 Yocto 빌드 디렉터리는 전용 파서로 읽습니다.
 2. 결과에서 **적합성 검사**를 엽니다. 실패하면 실패한 항목이 알려 주는 내용을 고치고 다시 스캔합니다([적합성 검사 보고서 읽기](#적합성-검사-보고서-읽기)).
 3. 통과하면 결과 폴더의 `{Project}_{Version}_bom.json` 하나만 제출합니다. 나머지 파일은 직접 검토할 때 씁니다.
 
+### SBOM 작성자와 제품 공급자가 다르면 어떻게 적나요?
+
+시험 기관이 납품사를 대신해 SBOM을 만들었다면 `--sbom-author`에 시험 기관을, `--supplier`에 제품을 공급하는 납품사를 적습니다. 저장소 최상위 디렉터리에서 다음 명령을 실행하면 예제 앱의 잠금 파일을 읽어 SBOM을 만듭니다. 이름과 연락처는 예시입니다.
+
+```bash
+./scripts/bomlens.sh --project NodeExample --version 1.0.0 \
+  --target ./examples/nodejs --detection static \
+  --sbom-author "Example Testing Lab <sbom@example.org>" \
+  --supplier "Example Software <https://example.com>" \
+  --conformance-profile skt-submission --generate-only
+```
+
+`NodeExample_1.0.0/NodeExample_1.0.0_bom.json`을 열어 보세요. `metadata.authors`에 시험 기관이, `metadata.component.supplier`에 납품사가 기록됩니다. 두 옵션은 개별 의존성의 공급자나 생산자를 지정하지 않습니다.
+
+이미 받은 SBOM을 `--analyze`로 검사할 때는 두 옵션을 줘도 기존 값을 바꾸거나 빈칸을 채우지 않습니다. 정보가 빠졌다면 작성자에게 보완을 요청하세요. [CLI 옵션](../reference/cli.ko.md#옵션-레퍼런스)
+
 ### 무엇을 제출하나요?
 
 SBOM 파일 하나만 제출합니다. 결과 폴더 전체를 보내거나 폴더를 압축해서 보내지 않습니다. 폴더 안의 나머지 파일은 보고서이며 SBOM이 아닙니다. 그중 여러 개가 JSON이라 SBOM으로 오해하기 쉽습니다.
