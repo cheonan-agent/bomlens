@@ -1,0 +1,125 @@
+name: Verify supplier guide on the fork
+on:
+  push:
+    branches: ['verify/supplier-author-example']
+permissions:
+  contents: read
+env:
+  SBOM_SCANNER_IMAGE: ghcr.io/sktelecom/bomlens@sha256:dcb21a0871d8fcb16eae9a0eccfaa6e419a4a509abf1b879398fc4cd79df8663
+jobs:
+  example:
+    if: github.repository == 'cheonan-agent/bomlens'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Compare both snippets and run the documented example
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import pathlib, re, hashlib, os
+          snippets=[]
+          for lang in (".ko", ""):
+              guide=pathlib.Path(f"docs/guides/supplier-sbom{lang}.md").read_text()
+              chunks=[s for s in re.findall(r"```bash\n(.*?)```",guide,re.S) if "--sbom-author" in s]
+              assert len(chunks)==1
+              snippets.append(chunks[0])
+              assert "NodeExample_1.0.0/NodeExample_1.0.0_bom.json" in guide
+          assert snippets[0]==snippets[1]
+          assert hashlib.sha256(snippets[0].encode()).hexdigest()=="73013598053692523f7975ef80b7a6e54ce85bc6f25ea884d2fae4508a1a0f4b"
+          (pathlib.Path(os.environ['RUNNER_TEMP'])/'example.sh').write_text(snippets[0])
+          print("Identical, reviewed shell example in both guides")
+          PY
+          docker pull -q "$SBOM_SCANNER_IMAGE"
+          bash -n "$RUNNER_TEMP/example.sh"
+          bash -e "$RUNNER_TEMP/example.sh"
+          src=NodeExample_1.0.0/NodeExample_1.0.0_bom.json
+          test -s "$src"
+          jq '{authors:.metadata.authors,supplier:.metadata.component.supplier,components:(.components|length)}' "$src"
+          jq -e '
+            .bomFormat=="CycloneDX"
+            and (.components|length)>0
+            and any(.metadata.authors[]?; .name=="Example Testing Lab" and .email=="sbom@example.org")
+            and .metadata.component.supplier.name=="Example Software"
+            and (.metadata.component.supplier.url|index("https://example.com")!=null)
+            and all(.components[]; (.supplier.name!="Example Software" and .manufacturer.name!="Example Software" and .supplier.name!="Example Testing Lab" and .manufacturer.name!="Example Testing Lab"))' "$src"
+          test -s NodeExample_1.0.0/NodeExample_1.0.0_conformance.json
+          cp "$src" "$RUNNER_TEMP/with-fields.json"
+          jq 'del(.metadata.authors, .metadata.component.supplier)' "$src" > "$RUNNER_TEMP/missing-fields.json"
+      - name: Verify existing and missing values in received CycloneDX files
+        run: |
+          set -euo pipefail
+          for sample in with-fields missing-fields; do
+            input="$RUNNER_TEMP/$sample.json"
+            sha256sum "$input" > "$RUNNER_TEMP/input.sha256"
+            ./scripts/bomlens.sh --project Received --version 1.0.0 \
+              --analyze "$input" --output-dir "$RUNNER_TEMP/$sample" \
+              --sbom-author "Another Lab <another@example.org>" \
+              --supplier "Another Supplier <https://supplier.example.org>" \
+              --conformance-profile skt-submission --generate-only
+            sha256sum -c "$RUNNER_TEMP/input.sha256"
+            prefix="$RUNNER_TEMP/$sample/Received_1.0.0/Received_1.0.0"
+            test -s "${prefix}_conformance.json"
+            test -s "${prefix}_bom.json"
+            python3 - "$input" "${prefix}_bom.json" <<'PY'
+          import json, sys
+          def fields(p):
+              m = json.load(open(p,encoding='utf-8'))["metadata"]
+              return ({k:m[k] for k in ["authors"] if k in m},
+                      {k:m["component"][k] for k in ["supplier"] if k in m["component"]})
+          src, out = [fields(p) for p in sys.argv[1:]]
+          assert out == src,(src,out)
+          print("Received values preserved", out)
+          PY
+          done
+  integration:
+    if: github.repository == 'cheonan-agent/bomlens'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Run the upstream integration suite
+        run: |
+          docker pull -q "$SBOM_SCANNER_IMAGE"
+          VERBOSE=true ./tests/test-scan.sh
+  docs:
+    if: github.repository == 'cheonan-agent/bomlens'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: '22'
+          package-manager-cache: false
+      - name: Check terminology, links and reference coverage
+        run: |
+          set -euo pipefail
+          node scripts/ko-style/lint.mjs --all --no-baseline
+          bash scripts/check-doc-links.sh
+          bash scripts/check-doc-coverage.sh
+          bash scripts/check-doc-cli-coverage.sh
+          bash scripts/check-doc-env-coverage.sh
+          bash scripts/check-doc-image-version-coverage.sh
+          bash tests/check-docs-drift.sh
+          bash tests/check-examples-sync.sh
+      - name: Build demo and docs, check sidebar, links and anchors
+        if: always()
+        env:
+          DEMO_BASE_PATH: /bomlens/demo/
+          DEMO_DATA_BASE: /bomlens/demo/data
+          DOCS_INCLUDE_DEMO: '1'
+        run: |
+          set -euo pipefail
+          bash scripts/build-demo-bundle.sh
+          cd docs-site
+          npm ci --no-audit --no-fund
+          npm run build
+          npm run check-sidebar
+          npm run check-links
