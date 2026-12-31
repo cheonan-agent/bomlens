@@ -46,7 +46,7 @@ Java(Maven) 비중이 큰 SBOM이라면 스캔 옵션에서 **심층 CVE 매칭 
 
 명령줄 없이 하고 싶다면 [명령줄 없이 빠른 시작](../start/no-cli.ko.md)을 먼저 보세요. 아래는 CLI 기준입니다.
 
-받은 SBOM 파일을 `--analyze`에 넘깁니다. 스캐너 이미지는 첫 스캔이 알아서 받습니다.
+받은 SBOM 파일을 `--analyze`에 넘깁니다. 이때 `--sbom-author`와 `--supplier`를 지정해도 파일에 적힌 작성자와 제품 공급자를 바꾸거나 빈칸을 채우지 않습니다. 첫 스캔 때 스캐너 이미지를 자동으로 받습니다.
 
 ```bash
 ./scripts/bomlens.sh --project supplier-app --version 2.0.0 \
@@ -138,25 +138,11 @@ Yocto SPDX 문서와 Yocto 빌드 디렉터리는 전용 파서로 읽습니다.
 
 이 절은 SK텔레콤 공급사를 위한 안내입니다. SK텔레콤에 소프트웨어를 납품하는 공급사라면, SBOM을 보내기 전에 제출 기준을 충족하는지 확인합니다.
 
-1. 스캔할 때 적합성 검사 기준을 SKT 제출 기준으로 고릅니다. 데스크톱 앱이나 웹 UI에서는 스캔 설정의 **출력 형식**을 열고 **적합성 검사 기준**을 SKT 제출 기준으로 바꿉니다. CLI에서는 `--conformance-profile skt-submission`을 붙입니다. 기본 검사 기준은 바뀌지 않으므로 스캔할 때마다 고릅니다.
+1. 기본값은 바뀌지 않으므로 스캔할 때마다 SKT 제출 기준을 고릅니다. 데스크톱 앱이나 웹 UI에서는 스캔 설정의 **출력 형식**에서 **적합성 검사 기준**을 바꿉니다. CLI에서는 `--conformance-profile skt-submission`을 붙입니다. 시험 기관이 납품사를 대신해 SBOM을 만든다면 다음 두 옵션도 쓸 수 있습니다.
+   - `--sbom-author "Example Testing Lab <sbom@example.org>"`로 작성자인 시험 기관을 `metadata.authors`에 기록합니다.
+   - `--supplier "Example Software <https://example.com>"`로 제품을 공급하는 납품사를 `metadata.component.supplier`에 기록합니다. 개별 의존성의 공급자는 바뀌지 않습니다.
 2. 결과에서 **적합성 검사**를 엽니다. 실패하면 실패한 항목이 알려 주는 내용을 고치고 다시 스캔합니다([적합성 검사 보고서 읽기](#적합성-검사-보고서-읽기)).
 3. 통과하면 결과 폴더의 `{Project}_{Version}_bom.json` 하나만 제출합니다. 나머지 파일은 직접 검토할 때 씁니다.
-
-### SBOM 작성자와 제품 공급자가 다르면 어떻게 적나요?
-
-시험 기관이 납품사를 대신해 SBOM을 만들었다면 `--sbom-author`에 시험 기관을, `--supplier`에 제품을 공급하는 납품사를 적습니다. 저장소 최상위 디렉터리에서 다음 명령을 실행하면 예제 앱의 잠금 파일을 읽어 SBOM을 만듭니다. 이름과 연락처는 예시입니다.
-
-```bash
-./scripts/bomlens.sh --project NodeExample --version 1.0.0 \
-  --target ./examples/nodejs --detection static \
-  --sbom-author "Example Testing Lab <sbom@example.org>" \
-  --supplier "Example Software <https://example.com>" \
-  --conformance-profile skt-submission --generate-only
-```
-
-`NodeExample_1.0.0/NodeExample_1.0.0_bom.json`을 열어 보세요. `metadata.authors`에 시험 기관이, `metadata.component.supplier`에 납품사가 기록됩니다. 두 옵션은 개별 의존성의 공급자나 생산자를 지정하지 않습니다.
-
-이미 받은 SBOM을 `--analyze`로 검사할 때는 두 옵션을 줘도 기존 값을 바꾸거나 빈칸을 채우지 않습니다. 정보가 빠졌다면 작성자에게 보완을 요청하세요. [CLI 옵션](../reference/cli.ko.md#옵션-레퍼런스)
 
 ### 무엇을 제출하나요?
 

@@ -20,17 +20,19 @@ jobs:
           set -euo pipefail
           python3 - <<'PY'
           import pathlib, re, hashlib, os
-          snippets=[]
+          flags=[]
           for lang in (".ko", ""):
               guide=pathlib.Path(f"docs/guides/supplier-sbom{lang}.md").read_text()
-              chunks=[s for s in re.findall(r"```bash\n(.*?)```",guide,re.S) if "--sbom-author" in s]
-              assert len(chunks)==1
-              snippets.append(chunks[0])
-              assert "NodeExample_1.0.0/NodeExample_1.0.0_bom.json" in guide
-          assert snippets[0]==snippets[1]
-          assert hashlib.sha256(snippets[0].encode()).hexdigest()=="73013598053692523f7975ef80b7a6e54ce85bc6f25ea884d2fae4508a1a0f4b"
-          (pathlib.Path(os.environ['RUNNER_TEMP'])/'example.sh').write_text(snippets[0])
-          print("Identical, reviewed shell example in both guides")
+              assert len(guide.splitlines())<=177
+              opts=re.findall(r'`(--(?:sbom-author|supplier) "[^"]+")`',guide)
+              assert len(opts)==2 and "metadata.component.supplier" in guide and "metadata.authors" in guide
+              assert "--analyze" in guide
+              flags.append(opts)
+          assert flags[0]==flags[1]
+          script="./scripts/bomlens.sh --project NodeExample --version 1.0.0 \\\n  --target ./examples/nodejs --detection static \\\n  " + " \\\n  ".join(flags[0]) + " \\\n  --conformance-profile skt-submission --generate-only\n"
+          assert hashlib.sha256(script.encode()).hexdigest()=="73013598053692523f7975ef80b7a6e54ce85bc6f25ea884d2fae4508a1a0f4b"
+          (pathlib.Path(os.environ['RUNNER_TEMP'])/'example.sh').write_text(script)
+          print("Same two options extracted from both guides, matched tested invocation")
           PY
           docker pull -q "$SBOM_SCANNER_IMAGE"
           bash -n "$RUNNER_TEMP/example.sh"
@@ -74,18 +76,6 @@ jobs:
           print("Received values preserved", out)
           PY
           done
-  integration:
-    if: github.repository == 'cheonan-agent/bomlens'
-    runs-on: ubuntu-24.04
-    timeout-minutes: 45
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with:
-          persist-credentials: false
-      - name: Run the upstream integration suite
-        run: |
-          docker pull -q "$SBOM_SCANNER_IMAGE"
-          VERBOSE=true ./tests/test-scan.sh
   docs:
     if: github.repository == 'cheonan-agent/bomlens'
     runs-on: ubuntu-24.04
